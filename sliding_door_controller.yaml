@@ -36,6 +36,8 @@ modbus:
   flow_control_pin: 23
   send_wait_time: 700ms
   id: mod_bus_autoslide
+  #turnaround_time: 200ms ???
+  # https://esphome.io/blog/2026/08/19/esphome-2026-8/#modbus-overhaul-continues
 
 modbus_controller:
   - id: autoslide
@@ -50,7 +52,8 @@ text_sensor:
   - platform: modbus_controller
     modbus_controller_id: autoslide
     id: status
-    name: "opener status"
+    icon: mdi:door-sliding
+    entity_category: diagnostic
     address: 0x0004
     force_new_range: true
     register_type: holding
@@ -60,6 +63,32 @@ text_sensor:
         - 0001 -> closed & locked
         - 0002 -> open
     raw_encode: HEXBYTES
+
+# could make this a real locking-door entity (not just a sensor): https://contributors.home-assistant.io/design/more-info/lock/
+# action:open switches to stacker mode, and action:close switches to lock mode (then resetting back to previous auto/pet/lock mode)
+binary_sensor:
+  - platform: template
+    name: Opener
+    device_class: door
+    lambda: |-
+      if (id(status).get_raw_state() == "0002") {
+        // Door is open.
+        return true;
+      } else {
+        // Door is closed.
+        return false;
+      }
+  - platform: template
+    name: Motor
+    device_class: lock
+    lambda: |-
+      if (id(status).get_raw_state() == "0001" && id(mode).current_option() != "Pet" ) {
+        // Motor is "locked".
+        return false;
+      } else {
+        // Motor is freewheeling.
+        return true;
+      }
 
 select:
   - platform: modbus_controller
@@ -90,6 +119,7 @@ output:
     value_type: U_WORD
     register_type: holding
     multiply: 3
+    # 4 is stacker sensor - what does that do?
 
 button:
   - platform: output
